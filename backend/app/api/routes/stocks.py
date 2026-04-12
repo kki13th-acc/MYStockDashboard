@@ -9,6 +9,10 @@ from app.models.schemas import (
     IndicatorResult,
     MarketType
 )
+from app.models.db_models import AnalysisHistory
+from app.db.database import get_db
+from sqlalchemy.orm import Session
+from fastapi import APIRouter, HTTPException, Query, Depends
 from app.services.data_collector import DataCollector
 from app.utils.error_handler import ErrorHandler, ErrorCode
 from app.utils.validators import (
@@ -353,4 +357,28 @@ async def get_stock_history(
             ErrorCode.STOCK_004,
             f"fetch_stock_data failed for {symbol_upper}: {e}"
         )
+
+
+# ============================================================
+# 분석 히스토리 조회
+# ============================================================
+@router.get("/{symbol}/analysis-history")
+async def get_analysis_history(
+    symbol: str,
+    limit: int = Query(20, ge=1, le=100),
+    db: Session = Depends(get_db)
+):
+    """
+    특정 종목의 과거 분석 이력 조회
+    """
+    symbol_upper = symbol.strip().upper()
+    
+    # 최근 기록부터 조회
+    history = db.query(AnalysisHistory)\
+        .filter(AnalysisHistory.symbol == symbol_upper)\
+        .order_by(AnalysisHistory.created_at.desc())\
+        .limit(limit)\
+        .all()
+    
+    return [item.to_dict() for item in history]
 

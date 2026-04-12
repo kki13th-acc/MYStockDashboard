@@ -277,29 +277,41 @@ const Components = (() => {
         const disclaimerText = detail.disclaimer || 
             '본 분석은 투자 참고용 정보이며, 투자 권유가 아닙니다. 투자 결정은 본인 책임입니다.';
 
+        console.log('[DEBUG] Rendering drawer with detail:', detail);
+        
         return `
             <div class="detail-section">
                 <h4>기본 정보</h4>
                 <div class="detail-row">
                     <span class="detail-label">현재가</span>
-                    <span class="detail-value">${formatNumber(detail.price)}</span>
+                    <span class="detail-value">${formatNumber(detail.price || 0)}</span>
                 </div>
                 <div class="detail-row">
                     <span class="detail-label">등락률</span>
-                    <span class="detail-value ${changeClass}">${formatPercent(detail.changePercent)}</span>
+                    <span class="detail-value ${changeClass}">${formatPercent(detail.changePercent || 0)}</span>
                 </div>
                 <div class="detail-row">
                     <span class="detail-label">종합점수</span>
-                    <span class="detail-value">${detail.score}점</span>
+                    <span class="detail-value">${detail.score || 0}점</span>
                 </div>
                 <div class="detail-row">
                     <span class="detail-label">투자의견</span>
                     <span class="opinion-badge ${opinionClass}">${opinionText}</span>
                 </div>
             </div>
+
             ${indicatorsHtml}
+
+            <!-- 과거 분석 이력 섹션 -->
+            <div class="detail-section history-section">
+                <h4>과거 분석 이력</h4>
+                <div class="analysis-history-list">
+                    ${detail.analysisHistory ? renderAnalysisHistory(detail.analysisHistory) : '<div class="empty-history">데이터를 불러올 수 없습니다.</div>'}
+                </div>
+            </div>
+            
             ${detail.aiAnalysis ? `
-                <div class="detail-section">
+                <div class="detail-section ai-section">
                     <h4>AI 분석</h4>
                     <div class="ai-analysis">${detail.aiAnalysis}</div>
                 </div>
@@ -663,6 +675,34 @@ const Components = (() => {
      */
     function getDefaultStrategyTemplate() {
         return JSON.parse(JSON.stringify(defaultStrategyTemplate));
+    }
+
+    /**
+     * 과거 분석 이력 리스트 렌더링
+     * @param {Array} history - 분석 이력 배열
+     * @returns {string} HTML
+     */
+    function renderAnalysisHistory(history) {
+        if (!history || history.length === 0) {
+            return '<div class="empty-history">이전 분석 기록이 없습니다.</div>';
+        }
+
+        return history.map(item => {
+            const date = new Date(item.created_at).toLocaleString('ko-KR', {
+                month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'
+            });
+            const scoreClass = item.total_score >= 70 ? 'positive' : (item.total_score <= 40 ? 'negative' : '');
+            
+            return `
+                <div class="history-item">
+                    <div class="history-time">${date}</div>
+                    <div class="history-info">
+                        <span class="history-score ${scoreClass}">${item.total_score}점</span>
+                        <span class="history-opinion">${item.opinion}</span>
+                    </div>
+                </div>
+            `;
+        }).join('');
     }
 
     return {

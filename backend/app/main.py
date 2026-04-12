@@ -7,11 +7,16 @@ import logging
 
 from app.api.routes import stocks
 from app.config import settings
+from app.db.database import engine, Base
+from app.models import db_models  # 테이블 생성을 위해 임포트 필수
 from app.utils.error_handler import (
     ErrorHandler, 
     ErrorCode, 
     ERROR_STATUS_CODES
 )
+
+# 데이터베이스 테이블 생성 (간단한 SQLite용)
+Base.metadata.create_all(bind=engine)
 
 logger = logging.getLogger(__name__)
 

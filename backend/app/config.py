@@ -19,10 +19,12 @@ class Settings(BaseSettings):
     
     # OpenAI 설정 (Phase 3)
     openai_api_key: str = ""
+    google_api_key: str = ""
     
     class Config:
         env_file = ".env"
         env_file_encoding = "utf-8"
+        extra = "ignore"
 
 
 settings = Settings()

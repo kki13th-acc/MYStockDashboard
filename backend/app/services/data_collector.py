@@ -12,6 +12,8 @@ from app.utils.cache import (
     stock_cache, list_cache, analysis_cache,
     make_stock_cache_key, make_list_cache_key
 )
+from app.db.database import SessionLocal
+from app.models.db_models import AnalysisHistory
 
 logger = logging.getLogger(__name__)
 
@@ -421,6 +423,7 @@ class DataCollector:
             close=float(latest["Close"]),
             volume=int(latest["Volume"]),
             indicators=indicators,
+            ai_summary=self._generate_ai_summary(indicators) if indicators else None,
             updated_at=datetime.now()
         )
     
@@ -473,10 +476,67 @@ class DataCollector:
             if indicators and use_cache:
                 analysis_cache.set(cache_key, indicators, ttl=600)
             
+            # DB에 분석 이력 저장 (비동기로 진행하지 않고 직접 호출)
+            if indicators:
+                self._save_analysis_to_db(symbol, market, indicators)
+            
             return indicators
         except Exception as e:
             logger.error(f"Error calculating indicators for {symbol}: {e}")
             return None
+
+    def _generate_ai_summary(self, ind: IndicatorResult) -> str:
+        """룰 기반의 간단한 AI 분석 요약 (단순 구현 수준)"""
+        if not ind:
+            return ""
+        
+        parts = []
+        if ind.rsi_14 is not None and ind.rsi_signal:
+            parts.append(f"현재 RSI는 {ind.rsi_14:.1f}로 {ind.rsi_signal} 구간입니다.")
+        if ind.macd_trend:
+            parts.append(f"MACD 추세는 {ind.macd_trend}입니다.")
+        if ind.ma_trend:
+            parts.append(f"단기 이동평균선이 {ind.ma_trend} 배열이고,")
+        if ind.bb_position:
+            parts.append(f"주가는 볼린저 밴드 {ind.bb_position} 상태입니다.")
+        if ind.volume_ratio is not None and ind.volume_ratio >= 1.5:
+            parts.append(f"이와 더불어 거래량이 평균 대비 {ind.volume_ratio:.1f}배 증가하며 유의미한 흐름을 보이고 있습니다.")
+            
+        if ind.total_score is not None and ind.opinion:
+            opinion_str = ind.opinion.value if hasattr(ind.opinion, 'value') else str(ind.opinion)
+            parts.append(f"이 지표들을 바탕으로 도출된 종합 점수는 {ind.total_score}점이며, 최종 투자의견은 '{opinion_str}'입니다.")
+            
+        return " ".join(parts)
+
+    def _save_analysis_to_db(self, symbol: str, market: str, indicators: IndicatorResult):
+        """분석 결과를 데이터베이스에 저장"""
+        db = SessionLocal()
+        try:
+            # IndicatorResult를 JSON으로 변환할 딕셔너리 생성
+            indicators_data = indicators.model_dump()
+            # datetime 객체는 JSON 직렬화가 안 되므로 제거하거나 변환
+            if "calculated_at" in indicators_data:
+                del indicators_data["calculated_at"]
+            
+            history_entry = AnalysisHistory(
+                symbol=symbol,
+                name=self.STOCK_NAMES.get(symbol, symbol),
+                market=market.upper(),
+                total_score=indicators.total_score,
+                opinion=indicators.opinion.value if hasattr(indicators.opinion, 'value') else str(indicators.opinion),
+                confidence=indicators.confidence,
+                indicators_json=indicators_data,
+                ai_summary=self._generate_ai_summary(indicators),
+                created_at=datetime.now()
+            )
+            db.add(history_entry)
+            db.commit()
+            logger.info(f"Saved analysis history for {symbol}")
+        except Exception as e:
+            db.rollback()
+            logger.error(f"Failed to save analysis history for {symbol}: {e}")
+        finally:
+            db.close()
     
     def clear_cache(self, symbol: str = None, market: str = None) -> Dict[str, int]:
         """캐시 무효화

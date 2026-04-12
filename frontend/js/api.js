@@ -136,10 +136,11 @@ const API = (() => {
      */
     async function fetchStockDetail(symbol, market = 'US') {
         const params = new URLSearchParams({ market });
-        // 상세 정보와 히스토리 데이터를 병렬로 요청
-        const [detail, historyRes] = await Promise.all([
+        // 상세 정보, 히스토리(차트), 분석 이력을 병렬로 요청
+        const [detail, historyRes, analysisHistory] = await Promise.all([
             request(`/stocks/${encodeURIComponent(symbol)}?${params}`),
-            request(`/stocks/${encodeURIComponent(symbol)}/history?${params}`).catch(() => null)
+            request(`/stocks/${encodeURIComponent(symbol)}/history?${params}`).catch(() => null),
+            request(`/stocks/${encodeURIComponent(symbol)}/analysis-history`).catch(() => [])
         ]);
         
         if (detail) {
@@ -154,8 +155,8 @@ const API = (() => {
                 opinion: normalizeOpinion(detail.indicators?.opinion),
                 indicators: detail.indicators,
                 aiAnalysis: detail.ai_summary || '',
-                // backend의 history { history: [{date, close, ...}, ...] } 구조에 맞춰 매핑
-                priceHistory: historyRes?.history || []
+                priceHistory: historyRes?.history || [],
+                analysisHistory: analysisHistory || [] // 과거 분석 이력 추가
             };
         }
         return null;
