@@ -1,0 +1,12 @@
+# Local Android toolchains and caches
+.android-sdk/
+.tools/
+.gradle/
+local.properties
+
+# Build outputs
+**/build/
+
+# IDE
+.idea/
+*.iml
